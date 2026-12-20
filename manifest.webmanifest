@@ -24,6 +24,7 @@
     }
   },
   "shortcuts": [
+    { "name": "Schnell erfassen", "short_name": "Erfassen", "url": "./#schnell" },
     { "name": "Dokument ablegen", "url": "./#dokumente" },
     { "name": "Vorsorge", "url": "./#vorsorge" }
   ]

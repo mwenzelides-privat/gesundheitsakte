@@ -7,9 +7,10 @@ import { kandidatZuordnen, kalenderAbgleichen, personenFestlegen } from './kalen
 import { schluesselSpeichern, neueEintraegeAnlegen, wirdAusgewertet } from './auswertung.js';
 import { SCHWERPUNKTE, gehoertZu, zuordnungSetzen } from './schwerpunkte.js';
 import { besprechenAnlegen, vorschlagDatum, erinnerungEintragen } from './besprechen.js';
+import { schnellUebernehmen } from './schnell.js';
 
 const A = () => Z.akte;
-const QUELLEN = ['Scan', 'TK-ePA', 'E-Mail', 'Papier', 'Arztportal', 'Sonstiges'];
+const QUELLEN = ['Scan', 'TK-ePA', 'E-Mail', 'Papier', 'Arztportal', 'Spracheingabe', 'Eigene Notiz', 'Sonstiges'];
 
 // ---------- Bausteine ----------
 let feldZaehler = 0;
@@ -241,6 +242,8 @@ export async function absenden(form) {
     aendern(x => { if (id) Object.assign(finde(x, 'aerzte', id), daten); else x.aerzte.push({ id: neueId('a'), ...daten }); });
     return id ? 'Arzt gespeichert.' : `${daten.name} hinzugefügt.`;
   }
+
+  if (name === 'schnell-ok') return schnellUebernehmen(fd);
 
   if (name === 'erkrankung') {
     const daten = { titel: pflicht(text(fd, 'titel'), 'Bezeichnung'), kat: pflicht(text(fd, 'kat'), 'Fachbereich'), icd: text(fd, 'icd').toUpperCase(), von: pflicht(text(fd, 'von'), 'Beginn'), bis: text(fd, 'bis') || null, status: text(fd, 'status'), aerzte: fd.getAll('aerzte').map(String), notiz: text(fd, 'notiz') };

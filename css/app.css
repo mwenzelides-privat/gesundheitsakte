@@ -583,3 +583,25 @@ body.blatt-offen { overflow: hidden; }
 .sp-zahlen { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 16px; }
 .sp-marke { display: inline-block; font-size: .7rem; font-weight: 700; padding: 1px 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); vertical-align: 1px; margin-left: 4px; }
 h1 svg { width: 26px; height: 26px; vertical-align: -3px; color: var(--accent); }
+
+/* ---------- Schnelleingabe ---------- */
+.fab {
+  position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 25;
+  display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px 12px 14px; border: 0; border-radius: 999px;
+  background: var(--accent); color: var(--accent-fg, #fff); font: inherit; font-weight: 700; box-shadow: var(--shadow); cursor: pointer;
+}
+.fab svg { width: 22px; height: 22px; }
+.fab:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+body.ohne-nav .fab, body.blatt-offen .fab { display: none; }
+@media (max-width: 860px) {
+  .fab { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); padding: 14px; }
+  .fab span { display: none; }
+  .main { padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+}
+.btn.aufnahme { background: var(--crit); color: #fff; border-color: var(--crit); animation: aufnahme 1.4s ease-in-out infinite; }
+@keyframes aufnahme { 50% { opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .btn.aufnahme { animation: none; } }
+.schnell-original { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line); color: var(--muted); font-size: .9rem; white-space: pre-wrap; }
+.schnell-gruppe legend { font-weight: 700; font-size: .85rem; padding: 0 4px; }
+.formular [hidden] { display: none !important; }
+.ereignis > p { white-space: pre-line; }

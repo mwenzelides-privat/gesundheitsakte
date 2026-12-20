@@ -15,6 +15,7 @@ import { duplikatVon } from './speicher.js';
 import { tkAuslesen, tkAbgleich, tkUebernehmen, tkZeitraumAnpassen, tkIgnorieren } from './tk.js';
 import { erinnerungenAbgleichen, erinnerungenEntfernen } from './erinnerungen.js';
 import { besprechenSetzen } from './besprechen.js';
+import { formSchnell, formSchnellVorschlag, schnellAuswerten, schnellLeer, diktatUmschalten, diktatBeenden, diktatMoeglich } from './schnell.js';
 
 /** Dateien in den Eingang laden (Ziehen, Auswahl, Teilen) – mit Fortschritt. */
 async function hochladen(dateien) {
@@ -197,7 +198,7 @@ function blatt(html) {
   const erstes = $('#ebene .blatt input:not([type=hidden]):not([readonly]), #ebene .blatt select, #ebene .schliessen');
   erstes?.focus({ preventScroll: true });
 }
-function blattZu() { $('#ebene').innerHTML = ''; document.body.classList.remove('blatt-offen'); zeichnen(); }
+function blattZu() { diktatBeenden(); $('#ebene').innerHTML = ''; document.body.classList.remove('blatt-offen'); zeichnen(); }
 
 let toastTimer;
 export function toast(text, art = '') {
@@ -327,6 +328,10 @@ document.addEventListener('click', async ev => {
   if (d.tmodus) { V.termineFilter.modus = d.tmodus; return zeichnen(); }
 
   switch (d.aktion) {
+    case 'schnell': schnellOeffnen(d.diktat !== undefined); return;
+    case 'diktat': diktatUmschalten(); return;
+    case 'schnell-ohne': { const f = el.closest('form'); blatt(formSchnellVorschlag(schnellLeer(f.text.value, f.datum.value))); return; }
+    case 'schnell-zurueck': blatt(formSchnell(Z.schnellVorschlag?.notiz ?? Z.schnellEntwurf ?? '', Z.schnellVorschlag?.datum)); return;
     case 'verbinden': return verbindenStarten();
     case 'beispiel': beispielStarten(); location.hash = '#start'; return;
     case 'begruessung': zurBegruessung(); return;
@@ -402,9 +407,34 @@ function formFehler(form, text) {
   if (p) { p.textContent = text; p.hidden = false; p.scrollIntoView({ block: 'nearest' }); }
   else toast(text, 'fehler');
 }
+// ---------- Schnelleingabe ----------
+function schnellOeffnen(mitDiktat = false) {
+  if (!Z.akte) return;
+  blatt(formSchnell(Z.schnellEntwurf || ''));
+  if (mitDiktat && diktatMoeglich()) { try { diktatUmschalten(); } catch (e) { console.warn('Diktat:', e); } }
+}
+// Entwurf merken: Ein versehentlich geschlossenes Blatt verliert den diktierten Text nicht.
+document.addEventListener('input', ev => { if (ev.target.id === 'schnell-text') Z.schnellEntwurf = ev.target.value; });
+document.addEventListener('change', ev => {
+  if (ev.target.id === 's-erk') { const neu = /^neu/.test(ev.target.value); const r = $('[data-erk-neu]'); if (r) r.hidden = !neu; }
+});
+async function schnellEinordnen(form) {
+  diktatBeenden();
+  const knopf = form.querySelector('[type=submit]');
+  const text = form.text.value; Z.schnellEntwurf = text;
+  knopf.disabled = true; const alt = knopf.innerHTML; knopf.textContent = 'Claude ordnet ein …';
+  try { blatt(formSchnellVorschlag(await schnellAuswerten(text, form.datum.value))); }
+  catch (e) {
+    formFehler(form, e.message + ' Mit „Selbst einordnen“ geht es auch ohne Claude.');
+    if (e.name === 'AnmeldungNoetig') statusZeichnen();
+  } finally { knopf.disabled = false; knopf.innerHTML = alt; }
+}
+
 document.addEventListener('submit', async ev => {
   const form = ev.target.closest('form[data-form]'); if (!form) return;
   ev.preventDefault();
+  if (form.dataset.form === 'schnell') return schnellEinordnen(form);
+  if (form.dataset.form === 'schnell-ok') Z.schnellEntwurf = '';
   const knopf = form.querySelector('[type=submit]');
   knopf.disabled = true; const alt = knopf.textContent; knopf.textContent = 'Speichert …';
   try {
@@ -456,7 +486,8 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && $('#ebene').innerHTML && !Z.konflikt) blattZu();
   if (ev.key === 'Enter' && ev.target.matches('tr[data-doc]')) blatt(V.blattDokument(ev.target.dataset.doc));
 });
-window.addEventListener('hashchange', () => { if ($('#ebene').innerHTML && !Z.konflikt) $('#ebene').innerHTML = ''; document.body.classList.remove('blatt-offen'); zeichnen(); });
+function schnellAusAdresse() { if (location.hash !== '#schnell') return false; history.replaceState(null, '', location.pathname + location.search + '#start'); zeichnen(); if (Z.akte) schnellOeffnen(); return true; }
+window.addEventListener('hashchange', () => { if (schnellAusAdresse()) return; if ($('#ebene').innerHTML && !Z.konflikt) $('#ebene').innerHTML = ''; document.body.classList.remove('blatt-offen'); zeichnen(); });
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible') {
     if (await aktualisieren()) toast('Neuer Stand von einem anderen Gerät geladen.');
@@ -492,4 +523,6 @@ if (TEST) document.title = 'Gesundheitsakte (Test)';
 $('#version').textContent = 'Version ' + VERSION + (TEST ? ' · Testmodus' : '');
 document.querySelectorAll('[data-version]').forEach(el => { el.textContent = 'v' + VERSION + (TEST ? ' Test' : ''); el.title = 'Version ' + VERSION; });
 if (!ausCacheStarten(drive)) Z.modus = 'leer';
-zeichnen();
+if (!schnellAusAdresse()) zeichnen();
+// Knopf „Erfassen“ unten rechts auf jeder Seite (Schnelleingabe per Sprache)
+document.body.insertAdjacentHTML('beforeend', `<button class="fab" data-aktion="schnell" data-diktat aria-label="Schnell erfassen (Spracheingabe)" title="Schnell erfassen">${svg('mikro')}<span>Erfassen</span></button>`);

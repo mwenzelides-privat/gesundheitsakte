@@ -176,20 +176,13 @@ export const stufeFuer = typ => VERWALTUNG.includes(typ) ? 'high' : 'max';
 export const STUFE_TEXT = { max: 'höchste Denkstufe', high: 'normale Denkstufe' };
 
 /** Datei an Claude schicken. Standard: Befund-Auswertung; andere Auswertungen (z. B. TK) geben system, schema und text mit. */
+// Ohne Datei (f = null) wird nur der Text geschickt, z. B. für die Schnelleingabe.
 export async function anfragen(f, { system = SYSTEM, schema: sch = null, text: auftrag = null, maxTokens = null, art: auftragsArt = 'Befund', effort = 'high' } = {}) {
   maxTokens ||= effort === 'max' || effort === 'xhigh' ? 64000 : 16000;
+  if (Z.modus !== 'konto') throw new Error('Claude steht nur mit verbundenem Google-Konto zur Verfügung, nicht mit Beispieldaten.');
   if (!schluessel) await schluesselLaden();
   if (!schluessel) throw Object.assign(new Error('Für die Auswertung fehlt der Claude-API-Schlüssel (Einstellungen → Befund-Auswertung).'), { name: 'KeinSchluessel' });
-  const art = dateiArt(f);
-  if (art.fehler) throw new Error(art.fehler);
-  if (Number(f.size || 0) > KI_MAX_MB * 1e6) throw new Error(`Die Datei ist größer als ${KI_MAX_MB} MB und kann nicht ausgewertet werden.`);
-
-  const roh = await Z.drive.dateiInhalt(f.id);
-  if (art.art === 'pdf' && await pdfGeschuetzt(roh)) throw Object.assign(new Error('Die PDF-Datei ist mit einem Kennwort geschützt. Bitte mit dem Kennwort öffnen, ohne Schutz neu speichern (z. B. „Drucken → Als PDF speichern“) und in den Eingang legen.'), { name: 'Kennwort' });
-  const daten = base64(roh);
-  const block = art.art === 'pdf'
-    ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: daten } }
-    : { type: 'image', source: { type: 'base64', media_type: art.mime, data: daten } };
+  const block = f ? await dateiBlock(f) : null;
   const anfrage = {
     model: KI_MODELL,
     max_tokens: maxTokens,
@@ -198,9 +191,25 @@ export async function anfragen(f, { system = SYSTEM, schema: sch = null, text: a
     thinking: { type: 'adaptive' },
     output_config: { effort, format: { type: 'json_schema', schema: sch || schema(Z.akte) } },
     system,
-    messages: [{ role: 'user', content: [block, { type: 'text', text: auftrag || kontext(Z.akte, f) }] }],
+    messages: [{ role: 'user', content: [...(block ? [block] : []), { type: 'text', text: auftrag || kontext(Z.akte, f) }] }],
   };
+  return senden(anfrage, { datei: f?.name || auftragsArt, art: auftragsArt, stufe: effort });
+}
 
+async function dateiBlock(f) {
+  const art = dateiArt(f);
+  if (art.fehler) throw new Error(art.fehler);
+  if (Number(f.size || 0) > KI_MAX_MB * 1e6) throw new Error(`Die Datei ist größer als ${KI_MAX_MB} MB und kann nicht ausgewertet werden.`);
+
+  const roh = await Z.drive.dateiInhalt(f.id);
+  if (art.art === 'pdf' && await pdfGeschuetzt(roh)) throw Object.assign(new Error('Die PDF-Datei ist mit einem Kennwort geschützt. Bitte mit dem Kennwort öffnen, ohne Schutz neu speichern (z. B. „Drucken → Als PDF speichern“) und in den Eingang legen.'), { name: 'Kennwort' });
+  const daten = base64(roh);
+  return art.art === 'pdf'
+    ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: daten } }
+    : { type: 'image', source: { type: 'base64', media_type: art.mime, data: daten } };
+}
+
+async function senden(anfrage, { datei, art: auftragsArt, stufe: effort }) {
   let antwort, A = null;
   try {
     if (TEST) antwort = await testAntwort(anfrage);
@@ -211,7 +220,7 @@ export async function anfragen(f, { system = SYSTEM, schema: sch = null, text: a
     }
   } catch (e) { throw new Error(fehlerText(e, A)); }
 
-  const beleg = verbrauchMerken(antwort.usage, { datei: f.name, art: auftragsArt, modell: antwort.model, stufe: effort });
+  const beleg = verbrauchMerken(antwort.usage, { datei, art: auftragsArt, modell: antwort.model, stufe: effort });
   if (antwort.stop_reason === 'refusal') throw new Error('Claude hat die Auswertung dieses Dokuments abgelehnt. Bitte selbst einordnen.');
   if (antwort.stop_reason === 'max_tokens') throw new Error('Das Dokument ist zu umfangreich für eine Auswertung am Stück.');
   const text = antwort.content.find(b => b.type === 'text')?.text;
@@ -435,6 +444,7 @@ export function neueEintraegeAnlegen(a, v, datum) {
 async function testAntwort(anfrage) {
   await new Promise(r => setTimeout(r, 300));
   if (anfrage.output_config.format.schema.properties.eintraege) return (await import('./tk.js')).tkTestAntwort(anfrage);
+  if (anfrage.output_config.format.schema.properties.verlauf_eintrag) return (await import('./schnell.js')).schnellTestAntwort(anfrage);
   const enumVon = n => anfrage.output_config.format.schema.properties[n].enum.filter(Boolean);
   const kat = enumVon('kat').includes('hausarzt') ? 'hausarzt' : enumVon('kat')[0];
   const r = {

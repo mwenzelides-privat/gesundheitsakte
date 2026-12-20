@@ -130,7 +130,7 @@ export function ansichtStart() {
   const kv = a.einstellungen?.kiVerbrauch;
   const kostenKnopf = Z.modus === 'konto' && (kv || kiBereit()) ? `<button class="btn klein" data-aktion="ki-kosten" title="Kosten der Befund-Auswertung mit Claude">${svg('ki')}Claude-Kosten: ${dollar(kosten(kv))}</button>` : '';
   return `${BEISPIEL()}
-  <div class="kopf"><div><h1>Guten Tag${Z.modus === 'konto' && rufname(a.profil) ? ', ' + esc(rufname(a.profil)) : ''}</h1><p>${wtag}${a.profil.jahrgang ? ` · Jahrgang ${a.profil.jahrgang}` : ''}${a.profil.kasse ? ' · ' + esc(a.profil.kasse) : ''}</p></div>${kostenKnopf}</div>
+  <div class="kopf"><div><h1>Guten Tag${Z.modus === 'konto' && rufname(a.profil) ? ', ' + esc(rufname(a.profil)) : ''}</h1><p>${wtag}${a.profil.jahrgang ? ` · Jahrgang ${a.profil.jahrgang}` : ''}${a.profil.kasse ? ' · ' + esc(a.profil.kasse) : ''}</p></div><div class="knoepfe"><button class="btn primaer" data-aktion="schnell" data-diktat>${svg('mikro')}Schnell erfassen</button>${kostenKnopf}</div></div>
   ${ersteSchritte}
   ${hinweise ? `<section class="hinweise" aria-label="Braucht Aufmerksamkeit">${hinweise}</section>` : ''}
   ${panelBesprechen(a)}
